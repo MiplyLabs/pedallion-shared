@@ -1,5 +1,5 @@
-//! Pedallion licensing contract, shared by the desktop client (this repo) and the licensing
-//! server (`pedallion-licensing`, which pins a `shared-vX.Y` tag of this crate).
+//! Pedallion licensing contract, shared by the desktop client (`pedallion`) and the licensing
+//! server (`pedallion-licensing`); both pin a `vX.Y.Z` tag of this repo.
 //!
 //! Everything here is plain data plus Ed25519 sign/verify: no I/O, no clocks. Times are unix
 //! seconds passed in by the caller. The server holds the signing key; the client embeds only
@@ -21,6 +21,7 @@ pub use ed25519_dalek::{SigningKey, VerifyingKey};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use zeroize::Zeroizing;
 
 /// Server endpoints, relative to the licensing server's base URL.
 pub const ACTIVATE_PATH: &str = "/v1/activate";
@@ -290,12 +291,17 @@ pub fn verifying_key_from_base64(s: &str) -> Result<VerifyingKey, ContractError>
 }
 
 /// Parse a base64 Ed25519 secret key (32 bytes), the form the server loads from its secret.
+///
+/// The decoded bytes live only in [`Zeroizing`] buffers, so they're wiped when this returns;
+/// `SigningKey` wipes its own copy on drop.
 pub fn signing_key_from_base64(s: &str) -> Result<SigningKey, ContractError> {
-    let bytes: [u8; 32] = B64
-        .decode(s.trim())
-        .ok()
-        .and_then(|b| b.try_into().ok())
-        .ok_or(ContractError::Encoding)?;
+    let decoded = Zeroizing::new(B64.decode(s.trim()).map_err(|_| ContractError::Encoding)?);
+    let bytes: Zeroizing<[u8; 32]> = Zeroizing::new(
+        decoded
+            .as_slice()
+            .try_into()
+            .map_err(|_| ContractError::Encoding)?,
+    );
     Ok(SigningKey::from_bytes(&bytes))
 }
 
@@ -468,6 +474,29 @@ mod tests {
     }
 
     #[test]
+    fn malformed_signing_keys_are_refused() {
+        for bad in [
+            "",
+            "not base64!",
+            "AAAA",
+            &B64.encode([7u8; 31]),
+            &B64.encode([7u8; 33]),
+        ] {
+            assert_eq!(
+                signing_key_from_base64(bad).map(|_| ()),
+                Err(ContractError::Encoding),
+                "{bad:?}"
+            );
+        }
+        // Surrounding whitespace (a trailing newline from a secret store) is still accepted.
+        let padded = format!("  {}\n", B64.encode([3u8; 32]));
+        assert_eq!(
+            signing_key_from_base64(&padded).unwrap().verifying_key(),
+            key(3).verifying_key()
+        );
+    }
+
+    #[test]
     fn key_base64_round_trip() {
         let k = key(3);
         let b64 = verifying_key_to_base64(&k.verifying_key());
@@ -485,7 +514,7 @@ mod tests {
     }
 
     // The wire format is the contract with the server. These pin it: if one fails, you
-    // changed the contract and need a new `shared-vX.Y` tag.
+    // changed the contract and need a new `vX.Y.Z` tag of this repo.
 
     #[test]
     fn lease_wire_format() {
