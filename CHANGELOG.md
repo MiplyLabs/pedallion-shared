@@ -12,10 +12,10 @@ Tag `v0.1.1`. No contract change: types, paths, signing contexts and wire format
 
 ### Security
 - `signing_key_from_base64` decodes the secret into `Zeroizing` buffers, so the decoded bytes
-  are wiped as soon as the `SigningKey` is built (before, a plain `Vec` and array were left in
+  are wiped as soon as the `SigningKey` is built, with no temporary copy on the stack (before, a plain `Vec` and array were left in
   freed memory; it mattered only with a memory disclosure or a core dump on the server).
-- `serde_json` 1.0.157 in this repo's `Cargo.lock` (RUSTSEC-2026-0650 and two more). Consumers
-  resolve `serde_json` in their own lockfiles.
+- `serde_json` 1.0.157 in this repo's `Cargo.lock` since #4 (RUSTSEC-2026-0650 and two more).
+  Consumers resolve `serde_json` in their own lockfiles.
 
 ### Fixed
 - Doc comments that still described the crate as part of the `pedallion` repo and its

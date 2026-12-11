@@ -296,12 +296,12 @@ pub fn verifying_key_from_base64(s: &str) -> Result<VerifyingKey, ContractError>
 /// `SigningKey` wipes its own copy on drop.
 pub fn signing_key_from_base64(s: &str) -> Result<SigningKey, ContractError> {
     let decoded = Zeroizing::new(B64.decode(s.trim()).map_err(|_| ContractError::Encoding)?);
-    let bytes: Zeroizing<[u8; 32]> = Zeroizing::new(
-        decoded
-            .as_slice()
-            .try_into()
-            .map_err(|_| ContractError::Encoding)?,
-    );
+    if decoded.len() != 32 {
+        return Err(ContractError::Encoding);
+    }
+    // Copy straight into a wiped buffer: no temporary array of secret bytes on the stack.
+    let mut bytes = Zeroizing::new([0u8; 32]);
+    bytes.copy_from_slice(&decoded);
     Ok(SigningKey::from_bytes(&bytes))
 }
 
