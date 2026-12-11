@@ -5,6 +5,22 @@ The licensing wire contract between the Pedallion client and the license server
 a signing context or an endpoint path is a contract change: add an entry here, bump `version` in
 `Cargo.toml`, and tag `vX.Y.Z` on master (see `README.md`).
 
+## [0.1.1] - 2026-12-11
+
+Tag `v0.1.1`. No contract change: types, paths, signing contexts and wire format are the same as
+0.1.0, so a consumer only needs the tag bump.
+
+### Security
+- `signing_key_from_base64` decodes the secret into `Zeroizing` buffers, so the decoded bytes
+  are wiped as soon as the `SigningKey` is built, with no temporary copy on the stack (before, a plain `Vec` and array were left in
+  freed memory; it mattered only with a memory disclosure or a core dump on the server).
+- `serde_json` 1.0.157 in this repo's `Cargo.lock` since #4 (RUSTSEC-2026-0650 and two more).
+  Consumers resolve `serde_json` in their own lockfiles.
+
+### Fixed
+- Doc comments that still described the crate as part of the `pedallion` repo and its
+  `shared-vX.Y` tags.
+
 ## [0.1.0] - 2026-10-08
 
 Tag `v0.1.0`. Moved out of the `pedallion` repo, where the same contract was tagged
